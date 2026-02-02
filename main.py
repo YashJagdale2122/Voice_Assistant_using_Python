@@ -1,72 +1,96 @@
-import speech_recognition as sr                                                 # used for recognition of voice
-import time                                                                     # to get date and time
-import webbrowser                                                               # to access web browser
-import playsound                                                                # to play audio file
-import os                                                                       # to remove extra files
+import speech_recognition as sr
+import time
+import webbrowser
+import playsound
+import os
 import random
-from gtts import gTTS                                                           # to convert text to audio
-
-r = sr.Recognizer()
+from gtts import gTTS
 
 
-def record_audio(ask=False):                                                    # function to recognize audio
+def speak(text: str) -> None:
+    """Convert text to speech and play it."""
+    tts = gTTS(text=text, lang="en")
+    filename = f"audio-{random.randint(1, 1000000)}.mp3"
 
-    with sr.Microphone() as source:                                             # access microphone for audio
-        if ask:
-            alexa(ask)
-
-        audio = r.listen(source)                                                # store the audio input
-        audio_data = ''
-        try:
-            audio_data = r.recognize_google(audio)                              # recognize and store the voice data
-
-        except sr.UnknownValueError:
-            alexa('Sorry I did not understand it!')
-
-        except sr.RequestError:
-            alexa('Sorry currently not available!')
-
-        return audio_data
+    try:
+        tts.save(filename)
+        playsound.playsound(filename)
+        print(text)
+    finally:
+        if os.path.exists(filename):
+            os.remove(filename)
 
 
-def alexa(audio_string):                                                        # function to play the audio file
+def record_audio(recognizer: sr.Recognizer, prompt: str | None = None) -> str | None:
+    """Capture voice input and convert it to text."""
+    with sr.Microphone() as source:
+        recognizer.adjust_for_ambient_noise(source, duration=0.5)
 
-    tts = gTTS(text=audio_string, lang='en')                                    # convert text into audio
-    name = random.randint(1, 1000000)
-    audio_file = 'audio-' + str(name) + '.mp4'                                         # name the audio file
-    tts.save(audio_file)                                                        # save the file
-    playsound.playsound(audio_file)                                             # play the file
-    print(audio_string)
-    os.remove(audio_file)                                                       # remove the file
+        if prompt:
+            speak(prompt)
 
+        audio = recognizer.listen(source)
 
-def respond(audio_data):                                                              # function to answer the questions
-
-    if 'what is your name' in audio_data:
-        alexa('My name is Assistant')
-
-    if 'what is the time' in audio_data:
-        alexa(time.ctime())
-
-    if 'search' in audio_data:
-        search = record_audio('What you want to search?')
-        url = 'https://www.google.com/search?q=' + search
-        webbrowser.get().open(url)                                              # access the browser
-        alexa('Here is what i found for '+search)
-
-    if 'find location' in audio_data:
-        location = record_audio('which location you want?')
-        url = 'https://www.google.nl/maps/place/'+location+'/&amp;'             # access map using browser
-        webbrowser.get().open(url)
-        alexa('Here is the location of '+location)
-
-    if 'exit' in audio_data:
-        exit()                                                                  # exit from the loop
+    try:
+        return recognizer.recognize_google(audio)
+    except sr.UnknownValueError:
+        speak("Sorry, I did not understand that.")
+    except sr.RequestError:
+        speak("Speech recognition service is currently unavailable.")
+    return None
 
 
-time.sleep(1)                                                                   # the continuous running the code
-alexa('How May I help you?')
+def handle_command(command: str, recognizer: sr.Recognizer) -> bool:
+    """
+    Handle voice commands.
+    Returns False if the program should exit.
+    """
+    command = command.lower()
 
-while 1:                                                                        # loop for repeatedly functions
-    data = record_audio()
-    respond(data)
+    if "what is your name" in command:
+        speak("My name is Assistant")
+        return True
+
+    if "what is the time" in command:
+        speak(time.ctime())
+        return True
+
+    if "search" in command:
+        query = record_audio(recognizer, "What do you want to search?")
+        if query:
+            url = f"https://www.google.com/search?q={query}"
+            webbrowser.open(url)
+            speak(f"Here is what I found for {query}")
+        return True
+
+    if "find location" in command:
+        location = record_audio(recognizer, "Which location do you want?")
+        if location:
+            url = f"https://www.google.com/maps/place/{location}"
+            webbrowser.open(url)
+            speak(f"Here is the location of {location}")
+        return True
+
+    if "exit" in command:
+        speak("Goodbye.")
+        return False
+
+    speak("Sorry, I don't know how to help with that.")
+    return True
+
+
+def main():
+    recognizer = sr.Recognizer()
+    time.sleep(1)
+    speak("How may I help you?")
+
+    running = True
+    while running:
+        command = record_audio(recognizer)
+        if not command:
+            continue
+        running = handle_command(command, recognizer)
+
+
+if __name__ == "__main__":
+    main()
